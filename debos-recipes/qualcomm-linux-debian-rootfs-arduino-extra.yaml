@@ -344,6 +344,20 @@ actions:
       apt purge -y hexagon-* fastrpc* || true
       apt autoremove -y || true
 
+  # Coldplugging "subsystems" and drivers generates ~2900 uevents nobody
+  # consumes and keeps all 4 cores busy for seconds during boot
+  - action: run
+    description: Only coldplug devices at boot
+    chroot: true
+    command: |
+      set -eux
+      mkdir -p /etc/systemd/system/systemd-udev-trigger.service.d
+      cat >/etc/systemd/system/systemd-udev-trigger.service.d/devices-only.conf <<'EOF'
+      [Service]
+      ExecStart=
+      ExecStart=-udevadm trigger --type=devices --action=add --prioritized-subsystem=module,block,tpmrm,net,tty,input
+      EOF
+
   # A smaller initramfs is faster to load from the ESP and to unpack. MODULES=dep
   # can't be used since the image is built without the target hardware, so
   # prune what a UNO Q can never need before the root filesystem is mounted.
