@@ -343,6 +343,46 @@ actions:
       set -eux
       apt purge -y hexagon-* fastrpc* || true
       apt autoremove -y || true
+
+  # A smaller initramfs is faster to load from the ESP and to unpack. MODULES=dep
+  # can't be used since the image is built without the target hardware, so
+  # prune what a UNO Q can never need before the root filesystem is mounted.
+  - action: run
+    description: Trim initramfs contents for UNO Q
+    chroot: true
+    command: |
+      set -eux
+      # QCS8300 (Monaco) firmware is only needed on VENTUNO Q
+      rm -f /etc/initramfs-tools/hooks/qcom-monaco-firmware
+
+      cat >/etc/initramfs-tools/hooks/zz-unoq-prune-modules <<'EOF'
+      #!/bin/sh
+      # SPDX-License-Identifier: MIT
+      PREREQ=""
+      prereqs()
+      {
+      	echo "$PREREQ"
+      }
+      case $1 in
+      prereqs)
+      	prereqs
+      	exit 0
+      	;;
+      esac
+      # mkinitramfs runs depmod after the hooks, so modules.dep stays consistent
+      for kdir in "${DESTDIR}"/usr/lib/modules/*/kernel "${DESTDIR}"/lib/modules/*/kernel; do
+      	[ -d "$kdir" ] || continue
+      	for d in \
+      		drivers/infiniband drivers/net/ethernet drivers/net/wireless \
+      		drivers/media drivers/bluetooth sound \
+      		fs/btrfs fs/xfs fs/nfs fs/nfsd fs/ceph fs/ocfs2 fs/gfs2 fs/jfs
+      	do
+      		rm -rf "${kdir:?}/$d"
+      	done
+      done
+      EOF
+      chmod 0755 /etc/initramfs-tools/hooks/zz-unoq-prune-modules
+      update-initramfs -u -k all
 {{- end }}
 
   - action: run
